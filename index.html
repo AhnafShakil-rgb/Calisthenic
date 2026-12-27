@@ -1,0 +1,19 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Calisthenic Leaderboard: camera-counted push-up challenge</title>
+<meta name="description" content="Do push-ups and calisthenics in front of your camera, complete missions and climb the global leaderboard.">
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#14181d"><link rel="stylesheet" href="style.css"></head><body>
+<header><b>Calisthenic Leaderboard</b><button id="acct">Sign in</button></header>
+<nav><button data-v="home" class="on">Train</button><button data-v="missions">Missions</button><button data-v="board">Ranks</button><button data-v="duels">Friends</button><button data-v="guide">Guide</button></nav>
+<main>
+<section id="home"><div id="hero"></div><h1>How many push-ups can you do in one minute?</h1><p>Your camera counts every full rep. Video stays on your device.</p><button class="go" data-start="minute">Start 1-minute test</button><p id="stats"></p><div id="moves"></div></section>
+<section id="missions" hidden><div id="list"></div></section>
+<section id="board" hidden><div class="tabs"><button data-b="best" class="on">1-minute reps</button><button data-b="points">Mission points</button></div><ol id="ranks"></ol></section>
+<section id="duels" hidden><h2>Challenge your friends</h2><p>Pick a move and share the link. Everyone gets one 60-second attempt within 7 days. Stopping early uses up your attempt.</p><select id="dmode"></select> <button id="create">Create and share link</button><div id="dlist"></div></section>
+<section id="guide" hidden><h2>Getting a clean count</h2><p>Stand your phone against something stable about 2–3 metres away, in good light, with your whole body in frame. Turn sideways for most moves; face the camera for wide push-ups, diamond push-ups and pull-ups.</p><h3>Proper push-up form</h3><p>Place your hands under your shoulders, brace your core and keep a straight line from head to heels. Lower until your elbows bend to about 90 degrees, then press until your arms are straight. Half reps are not counted.</p><h3>Train safely</h3><p>Warm up your wrists and shoulders first. Stop if you feel pain or dizziness. Beginners can start with knee push-ups and build up over several weeks.</p></section>
+</main>
+<section id="cam" hidden><video playsinline muted></video><div id="hud"><span id="title"></span><strong id="count">0</strong><span id="time"></span><span id="msg" aria-live="polite"></span></div><button id="stop">Stop</button></section>
+<dialog id="login"><h2>Sign in to rank</h2><button id="google" class="go">Continue with Google</button>
+<input id="name" placeholder="Display name (new accounts)" maxlength="24"><input id="mail" type="email" placeholder="Email" autocomplete="email"><input id="pass" type="password" placeholder="Password (8+ characters)">
+<button id="in">Sign in</button><button id="up">Create account</button><button id="reset">Reset password</button><button id="close">Close</button><p id="err" role="alert"></p></dialog>
+<footer><a href="about.html">About</a> <a href="privacy.html">Privacy</a> <a href="terms.html">Terms</a> <a href="contact.html">Contact</a></footer>
+<script src="config.js"></script><script src="missions.js"></script><script src="figures.js"></script><script type="module" src="app.js"></script></body></html>
