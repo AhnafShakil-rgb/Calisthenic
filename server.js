@@ -1,7 +1,7 @@
 const express=require('express'),helmet=require('helmet'),rateLimit=require('express-rate-limit'),crypto=require('crypto');
 const {initializeApp,cert}=require('firebase-admin/app'),{getAuth}=require('firebase-admin/auth'),{getFirestore}=require('firebase-admin/firestore');
 const MISSIONS=require('./public/missions.js');
-initializeApp({credential:cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT))});
+initializeApp({credential:cert({projectId:process.env.SA_FIREBASE_PROJECT_ID,clientEmail:process.env.SA_FIREBASE_CLIENT_EMAIL,privateKey:(process.env.SA_FIREBASE_PRIVATE_KEY||'').replace(/\\n/g,'\n')})});
 const db=getFirestore(),app=express(),sessions=new Map();
 app.set('trust proxy',1);
 app.use(helmet({contentSecurityPolicy:false,crossOriginOpenerPolicy:{policy:'same-origin-allow-popups'},referrerPolicy:{policy:'strict-origin-when-cross-origin'}}));
