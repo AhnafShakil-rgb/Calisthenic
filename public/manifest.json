@@ -1,0 +1,16 @@
+{
+ "name": "Calisthenic Leaderboard",
+ "short_name": "Calisthenic",
+ "description": "Camera-counted calisthenics challenges and leaderboard.",
+ "id": "/",
+ "start_url": "/",
+ "scope": "/",
+ "display": "standalone",
+ "orientation": "portrait",
+ "background_color": "#14181d",
+ "theme_color": "#14181d",
+ "icons": [
+  { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+  { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+ ]
+}
