@@ -12,10 +12,22 @@ app.get('/ads.txt',(q,r)=>{const c=process.env.ADSENSE_CLIENT;c?r.type('text').s
 app.use(express.static('public',{extensions:['html']}));
 const auth=async(q,r,n)=>{try{q.user=await getAuth().verifyIdToken((q.headers.authorization||'').slice(7),true);n()}catch{r.status(401).json({error:'Please sign in again.'})}};
 const h=f=>(q,r)=>f(q,r).catch(e=>{console.error(e);r.status(500).json({error:'Server error. Try again.'})});
+// Adds one finished session to the user's history, personal records and lifetime totals.
+const record=(d,mode,value,unit)=>{
+ if(!(value>0))return;
+ d.history=[...(d.history||[]),{t:Date.now(),mode,value,unit}].slice(-300);
+ d.records={...d.records,[mode]:Math.max(d.records?.[mode]||0,value)};
+ const x=d.totals||{sessions:0,reps:0,secs:0};
+ d.totals={sessions:x.sessions+1,reps:x.reps+(unit==='reps'?value:0),secs:x.secs+(unit==='sec'?value:0)};
+};
+const blank=()=>({best:0,points:0,done:[]});
 app.get('/api/leaderboard/:type',h(async(q,r)=>{const f=q.params.type==='points'?'points':'best';
  const s=await db.collection('users').orderBy(f,'desc').limit(50).get();
  r.json(s.docs.map(d=>({name:d.data().name,score:d.data()[f]})).filter(x=>x.score>0))}));
-app.get('/api/me',auth,h(async(q,r)=>{const d=(await db.doc('users/'+q.user.uid).get()).data();r.json(d||{best:0,points:0,done:[]})}));
+app.get('/api/me',auth,h(async(q,r)=>{const d=(await db.doc('users/'+q.user.uid).get()).data();if(!d)return r.json(blank());
+ const rank={};
+ for(const f of ['best','points'])if(d[f]>0)rank[f]=(await db.collection('users').where(f,'>',d[f]).count().get()).data().count+1;
+ r.json({...d,rank})}));
 app.delete('/api/me',auth,h(async(q,r)=>{const mine=await db.collection('duels').where('players','array-contains',q.user.uid).get();
  for(const x of mine.docs){const d=x.data(),u=q.user.uid;delete d.names[u];delete d.scores[u];await x.ref.set({...d,players:d.players.filter(p=>p!==u)})}
  await db.doc('users/'+q.user.uid).delete();await getAuth().deleteUser(q.user.uid);r.json({ok:true})}));
@@ -48,11 +60,15 @@ app.post('/api/submit',auth,h(async(q,r)=>{const {id,reps,held}=q.body,uid=q.use
  if(!reps.every((t,i)=>Number.isFinite(t)&&t>=0&&t<=ms+2000&&(!i||t-reps[i-1]>=450)))return bad();
  if((!m||s.duel)&&(ms<58000||ms>100000||reps.some(t=>t>61000)))return bad();
  if(s.duel){const score=m?.unit==='sec'?Math.floor(Math.min(Math.max(Number(held)||0,0),60)):reps.length;
-  await db.collection('duels').doc(s.duel).update({['scores.'+uid]:score});return r.json({score})}
+  await db.collection('duels').doc(s.duel).update({['scores.'+uid]:score});
+  const ref=db.doc('users/'+uid);
+  await db.runTransaction(async tx=>{const d=(await tx.get(ref)).data()||blank();d.name=uname(q.user);record(d,s.mode,score,m?.unit==='sec'?'sec':'reps');tx.set(ref,d)});
+  return r.json({score})}
  if(m){const v=m.unit==='sec'?Number(held):reps.length;
   if(!(v>=m.target)||(m.unit==='sec'&&ms<m.target*1000))return r.status(400).json({error:'Target not reached.'})}
- const ref=db.doc('users/'+uid),name=String(q.user.name||'Athlete').replace(/[<>]/g,'').slice(0,24);
- const out=await db.runTransaction(async tx=>{const d=(await tx.get(ref)).data()||{best:0,points:0,done:[]};let earned=0;d.name=name;
+ const ref=db.doc('users/'+uid),name=uname(q.user);
+ const out=await db.runTransaction(async tx=>{const d=(await tx.get(ref)).data()||blank();let earned=0;d.name=name;
+  record(d,s.mode,m?.unit==='sec'?Math.floor(Math.min(Number(held),ms/1000)):reps.length,m?.unit==='sec'?'sec':'reps');
   if(!m)d.best=Math.max(d.best,reps.length);else if(!d.done.includes(m.id)){d.done.push(m.id);earned=m.points;d.points+=earned}
   tx.set(ref,d);return {earned,best:d.best}});
  r.json(out)}));

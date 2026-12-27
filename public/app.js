@@ -27,6 +27,8 @@ function show(view){
  $$('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===view));
  if(view==='board')loadBoard();
  if(view==='duels')loadDuels();
+ if(view==='profile')loadMe();
+ window.scrollTo?.(0,0);
 }
 
 function renderHome(){
@@ -47,9 +49,74 @@ function renderMissions(){
 }
 
 async function loadMe(){
- me={best:0,points:0,done:[]};
- if(user)try{me={...me,...await api('/me')}}catch(e){console.error(e)}
- renderHome();renderMissions();
+ let next={best:0,points:0,done:[]},failed='';
+ if(user)try{next={...next,...await api('/me')}}catch(e){console.error(e);failed=e.message}
+ me=next;
+ renderHome();renderMissions();renderProfile(failed);
+}
+
+/* ---------- profile and analytics ---------- */
+const dayKey=t=>{const d=new Date(t);return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
+const daysAgo=(n,now)=>{const d=new Date(now);d.setDate(d.getDate()-n);return d};
+
+export function analyse(history,now=Date.now()){
+ const trained=new Set(history.map(h=>dayKey(h.t)));
+ // A streak stays alive until the end of the day after the last session.
+ let streak=0,i=trained.has(dayKey(now))?0:1;
+ while(trained.has(dayKey(daysAgo(i++,now))))streak++;
+ const week=[...Array(14)].map((_,k)=>{
+  const date=daysAgo(13-k,now),key=dayKey(date);
+  return {date,count:history.filter(h=>dayKey(h.t)===key).reduce((n,h)=>n+(h.unit==='reps'?h.value:0),0)};
+ });
+ return {streak,days:trained.size,week,tests:history.filter(h=>h.mode==='minute').slice(-10)};
+}
+
+const tile=(value,label)=>el('div',{className:'tile'},el('b',{textContent:value}),el('small',{textContent:label}));
+const card=(title,...kids)=>el('div',{className:'card'},el('h3',{textContent:title}),...kids);
+const empty=text=>el('p',{className:'muted',textContent:text});
+
+function chart(points,label){
+ const max=Math.max(1,...points.map(p=>p.value));
+ const box=el('div',{className:'chart'},...points.map(p=>{
+  const bar=el('i');bar.style.height=(p.value/max*100)+'%';
+  return el('div',{title:`${p.name}: ${p.value}`},el('em',{textContent:p.value||''}),el('span',{},bar),el('small',{textContent:p.short}));
+ }));
+ box.setAttribute('role','img');
+ box.setAttribute('aria-label',label+': '+points.map(p=>p.name+' '+p.value).join(', '));
+ return box;
+}
+
+function renderProfile(failed){
+ const box=$('#profile');
+ if(!user)return box.replaceChildren(card('Your profile',empty('Sign in to see your records and analytics.'),el('button',{className:'go',textContent:'Sign in',onclick:openLogin})));
+ if(failed)return box.replaceChildren(card('Your profile',empty(failed),el('button',{textContent:'Try again',onclick:loadMe})));
+ const history=me.history||[],totals=me.totals||{sessions:0,reps:0,secs:0},a=analyse(history);
+ const name=user.displayName||me.name||'Athlete',since=user.metadata?.creationTime;
+ const date=t=>new Date(t).toLocaleDateString(undefined,{day:'numeric',month:'short'});
+
+ const head=el('div',{className:'card who'},el('span',{className:'avatar',textContent:name[0].toUpperCase()}),
+  el('div',{},el('h2',{textContent:name}),el('small',{textContent:user.email||''}),
+   el('small',{textContent:since?'Member since '+new Date(since).toLocaleDateString(undefined,{month:'long',year:'numeric'}):''})));
+
+ const stats=el('div',{className:'tiles'},
+  tile(me.best,'Best 1-minute reps'),tile(me.points,'Mission points'),
+  tile(me.rank?.best?'#'+me.rank.best:'–','Reps rank'),tile(me.rank?.points?'#'+me.rank.points:'–','Points rank'),
+  tile(a.streak,'Day streak'),tile(`${me.done.length}/${MOVES.length}`,'Missions done'),
+  tile(totals.sessions,'Sessions'),tile(totals.reps,'Total reps'),tile(totals.secs,'Seconds held'));
+
+ const activity=card('Reps, last 14 days',chart(a.week.map(d=>({value:d.count,name:date(d.date),short:d.date.getDate()})),'Reps per day'));
+
+ const trend=card('1-minute test progress',a.tests.length?chart(a.tests.map((h,i)=>({value:h.value,name:date(h.t),short:i+1})),'1-minute test results'):empty('Finish a 1-minute test to start your progress chart.'));
+
+ const records=Object.entries(me.records||{});
+ const recordCard=card('Personal records',records.length?el('ul',{},...records.map(([mode,value])=>
+  el('li',{},el('span',{textContent:moveName(mode)}),el('b',{className:'score',textContent:value+(MOVES.find(m=>m.id===mode)?.unit==='sec'?' s':'')})))):empty('No records yet.'));
+
+ const recent=card('Recent sessions',history.length?el('ul',{},...history.slice(-8).reverse().map(h=>
+  el('li',{},el('span',{},moveName(h.mode),el('small',{textContent:date(h.t)})),el('b',{textContent:h.value+(h.unit==='sec'?' s':' reps')})))):empty('Your sessions will appear here.'));
+
+ box.replaceChildren(head,stats,activity,trend,recordCard,recent,
+  el('button',{textContent:'Sign out',onclick:()=>A.signOut(auth)}));
 }
 
 async function loadBoard(){
@@ -277,7 +344,8 @@ async function initAuth(){
  const [app,a]=await Promise.all([import(FB+'firebase-app.js'),import(FB+'firebase-auth.js')]);
  A=a;auth=A.getAuth(app.initializeApp(CFG.firebase));
  A.onAuthStateChanged(auth,async u=>{
-  user=u;$('#acct').textContent=u?'Sign out':'Sign in';
+  user=u;$('#acct').textContent=u?(u.displayName||u.email||'A')[0].toUpperCase():'Sign in';
+  $('#acct').classList.toggle('avatar',!!u);$('#acct').setAttribute('aria-label',u?'Your profile':'Sign in');
   if(u&&$('#login').open&&!$('#up').disabled)$('#login').close();
   await loadMe();
   if(!$('#duels').hidden)loadDuels();
@@ -295,7 +363,8 @@ function wire(){
   if(!user)return openLogin();
   try{const {id}=await api('/duels','POST',{mode:$('#dmode').value});await loadDuels();await share(id)}catch(e){alert(e.message)}
  };
- $('#acct').onclick=()=>user?A.signOut(auth):openLogin();
+ $('#acct').onclick=()=>user?show('profile'):openLogin();
+ $$('[data-go]').forEach(b=>b.onclick=()=>show(b.dataset.go));
  $('#close').onclick=()=>$('#login').close();
  const mail=()=>$('#mail').value.trim(),pass=()=>$('#pass').value;
  $('#google').onclick=()=>attempt(()=>A.signInWithPopup(auth,new A.GoogleAuthProvider()));
@@ -310,6 +379,7 @@ function wire(){
    await A.updateProfile(u,{displayName:name});
    await u.getIdToken(true); // so the server sees the display name
    $('#login').close();
+   $('#acct').textContent=name[0].toUpperCase();await loadMe();
   }finally{$('#up').disabled=false}
  });
  $('#reset').onclick=()=>attempt(async()=>{await A.sendPasswordResetEmail(auth,mail());$('#err').textContent='Check your email for a reset link.'});
@@ -320,5 +390,5 @@ function ads(){
  document.head.append(el('script',{async:true,crossOrigin:'anonymous',src:'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client='+encodeURIComponent(CFG.ads)}));
 }
 
-wire();renderHome();renderMissions();ads();
+wire();renderHome();renderMissions();renderProfile();ads();
 initAuth().catch(e=>console.error(e));
